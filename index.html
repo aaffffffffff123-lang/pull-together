@@ -5,7 +5,26 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#6fcfd6">
 <title>아슬아슬 인간 탑 쌓기</title>
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/png" sizes="32x32" href="./favicon.png">
+<link rel="icon" type="image/svg+xml" sizes="any" href="./favicon.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="./assets/touch-icon.png">
+<meta name="description" content="흩어진 내 몸을 바닥의 원 안에 쌓고, 손을 떼고 3초를 버티면 오늘도 집 밖으로 나갈 수 있다.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:site_name" content="혐규오락실">
+<meta property="og:title" content="아슬아슬 인간 탑 쌓기">
+<meta property="og:description" content="흩어진 내 몸을 바닥의 원 안에 쌓고, 손을 떼고 3초를 버티면 오늘도 집 밖으로 나갈 수 있다.">
+<meta property="og:url" content="https://aaffffffffff123-lang.github.io/pull-together/">
+<meta property="og:image" content="https://aaffffffffff123-lang.github.io/pull-together/assets/human-tower-preview.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="주황색 후드를 입은 장난감의 몸 조각이 위태롭게 쌓인 모습과 ‘아슬아슬 인간 탑 쌓기’ 제목">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="아슬아슬 인간 탑 쌓기">
+<meta name="twitter:description" content="흩어진 내 몸을 바닥의 원 안에 쌓고, 손을 떼고 3초를 버티면 오늘도 집 밖으로 나갈 수 있다.">
+<meta name="twitter:image" content="https://aaffffffffff123-lang.github.io/pull-together/assets/human-tower-preview.jpg">
+<meta name="twitter:image:alt" content="주황색 후드를 입은 장난감의 몸 조각이 위태롭게 쌓인 모습과 ‘아슬아슬 인간 탑 쌓기’ 제목">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #9fdde2; }
   body {
@@ -15,6 +34,24 @@
   }
   #stage { position: fixed; inset: 0; touch-action: none; }
   #stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+  .arcade-link {
+    position: fixed; z-index: 11;
+    left: calc(env(safe-area-inset-left, 0px) + 17px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 17px);
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    box-sizing: border-box; min-width: 44px; min-height: 44px; padding: 4px 12px 4px 5px;
+    border: 2px solid #1d2b57; border-radius: 999px; background: #fff7df; color: #1d2b57;
+    box-shadow: 0 3px 0 #1d2b57; font-size: 14px; font-weight: 800; text-decoration: none;
+    touch-action: manipulation;
+  }
+  .arcade-link svg { display: block; width: 30px; height: 30px; }
+  .arcade-link:active { transform: translateY(2px); box-shadow: 0 1px 0 #1d2b57; }
+  .arcade-link:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  @media (max-width: 600px) {
+    .arcade-link { padding: 4px; }
+    .arcade-link span { display: none; }
+  }
 
   .hud {
     position: fixed; left: 0; right: 0; top: 0; z-index: 5;
@@ -119,6 +156,23 @@
 </head>
 <body>
 <div id="stage"></div>
+<a class="arcade-link" href="https://aaffffffffff123-lang.github.io/arcade/" aria-label="혐규오락실로 이동" title="혐규오락실">
+  <svg viewBox="0 0 48 48" aria-hidden="true">
+  <path d="M24.00 2.84 C27.19 2.93 30.48 3.49 33.44 4.70 C36.39 5.91 39.79 7.65 41.72 10.08 C43.64 12.51 44.41 16.18 44.97 19.28 C45.53 22.39 45.73 25.72 45.08 28.74 C44.42 31.76 43.07 35.11 41.06 37.40 C39.05 39.69 35.87 41.15 33.03 42.47 C30.19 43.79 27.09 45.14 24.00 45.31 C20.91 45.47 17.40 44.72 14.49 43.46 C11.58 42.19 8.30 40.21 6.54 37.72 C4.78 35.22 4.45 31.57 3.93 28.51 C3.41 25.45 2.76 22.23 3.42 19.37 C4.08 16.52 6.10 13.90 7.91 11.36 C9.72 8.82 11.61 5.56 14.29 4.14 C16.97 2.72 20.81 2.75 24.00 2.84 Z" fill="#221D1F"/>
+  <g stroke="#EFF1EC" stroke-width="2.2" stroke-linecap="round" fill="none">
+    <path d="M13.2 8.4V17.9"/>
+    <path d="M20.4 6.2V16.6"/>
+    <path d="M27.6 6.2V16.6"/>
+    <path d="M34.6 8.8V18.3"/>
+  </g>
+  <g fill="#EFF1EC">
+    <ellipse cx="18.1" cy="25.2" rx="2" ry="2.3"/>
+    <ellipse cx="29.9" cy="25.2" rx="2" ry="2.3"/>
+  </g>
+  <path d="M19.9 32.3a4.6 4.6 0 0 0 8.2 0" fill="none" stroke="#EFF1EC" stroke-width="2.3" stroke-linecap="round"/>
+  </svg>
+  <span>혐규오락실</span>
+</a>
 
 <div class="hud hidden" id="hud">
   <div class="pill" id="day">1일째</div>
