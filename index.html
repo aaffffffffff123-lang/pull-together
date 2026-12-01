@@ -46,6 +46,21 @@
   .arcade-link:active svg { transform: scale(.93); }
   .arcade-link:focus-visible { outline: 3px solid #1d2b57; outline-offset: 2px; }
 
+  #pauseBtn {
+    position: fixed; z-index: 6;
+    right: calc(env(safe-area-inset-right, 0px) + 17px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 17px);
+    display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
+    border: none; border-radius: 50%; color: #1d2b57; background: rgba(255, 255, 255, .93);
+    box-shadow: 0 3px 12px rgba(20, 50, 70, .18); cursor: pointer; touch-action: manipulation;
+  }
+  #pauseBtn:focus-visible { outline: 3px solid #1d2b57; outline-offset: 2px; }
+  #pauseBtn svg { width: 22px; height: 22px; fill: currentColor; }
+  #pauseBtn .play-icon, .game-paused #pauseBtn .pause-icon { display: none; }
+  .game-paused #pauseBtn .play-icon { display: block; }
+  .game-paused #pauseBtn { color: white; background: #1d2b57; }
+  .game-paused #timer, .game-paused #strikes i, .game-paused #marks i { animation-play-state: paused; }
+
   .hud {
     position: fixed; left: 0; right: 0; top: 0; z-index: 5;
     padding: calc(env(safe-area-inset-top) + 10px) 12px 0;
@@ -186,6 +201,12 @@
   </svg>
 </a>
 
+<button id="pauseBtn" class="hidden" type="button" aria-label="일시정지" title="일시정지">
+  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path class="pause-icon" d="M5 4h5v16H5z M14 4h5v16h-5z"/>
+    <path class="play-icon" d="M7 3.5v17L20 12z"/>
+  </svg>
+</button>
 <div class="hud hidden" id="hud">
   <div class="pill" id="day">1일째</div>
   <div class="pill" id="timer">2:40</div>
@@ -4161,8 +4182,8 @@ const Sound = (() => {
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
   }
-  function resume() { if (ctx && ctx.state === 'suspended') ctx.resume(); }
-  function suspend() { if (ctx && ctx.state === 'running') ctx.suspend(); }
+  function resume() { if (ctx) ctx.resume(); }
+  function suspend() { if (ctx) ctx.suspend(); }
   const now = () => ctx.currentTime;
   function bus(pan = 0, gain = 1) {
     const g = ctx.createGain(); g.gain.value = gain;
@@ -4244,9 +4265,9 @@ const Sound = (() => {
     osc.connect(bp); bp.connect(g); g.connect(o);
     osc.start(t + 0.06); vib.start(t + 0.06); osc.stop(t + 0.65); vib.stop(t + 0.65);
   }
-  function doorClose(pan = 0.4) {
+  function doorClose(pan = 0.4, delay = 0) {
     if (!ctx) return;
-    const t = now() + 0.005, o = bus(pan);
+    const t = now() + delay + 0.005, o = bus(pan);
     tone('sine', 92, 42, t, 0.18, o, 0.75);
     hiss(t, 0.08, o, 0.32, 'lowpass', 700, 200, 1);
     hiss(t + 0.03, 0.03, o, 0.3, 'highpass', 3000, 3000, 0.8);                     // 딸깍
@@ -6207,7 +6228,7 @@ function pickPiece(sx, sy) {
   return best ? { P: best, x: bestQ.x, y: bestQ.y } : null;
 }
 function onDown(e) {
-  if (G.state !== 'play' || pointer.down) return;
+  if (paused || G.state !== 'play' || pointer.down) return;
   e.preventDefault();
   try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
   Sound.resume();
@@ -6438,6 +6459,7 @@ const Judge = (() => {
 function beginDay() {
   G.state = 'play'; G.stateT = 0; G.timeLeft = CFG.DAY_SECONDS; G.snoozeIdx = 0; G.firstGrab = false; G.holdT = 0; G.pulseT = 0;
   gripW = gripForDay(G.day);
+  pauseBtn.classList.remove('hidden');
   hud(true); updateHud(); setZoneProgress(0); Judge.clear();
   Sound.alarmStart(1, null);
   setFace('tired'); faceFlash('alarm', 1.8);
@@ -6477,7 +6499,7 @@ function startWalkOut() {
     }),
     wait(0.55),
     walkTo(DOOR_X, BACK_Z + 0.45, 0.45),
-    call(() => { doorTarget = 0; setTimeout(() => Sound.doorClose(0.5), 380); }),
+    call(() => { doorTarget = 0; Sound.doorClose(0.5, 0.38); }),
     walkTo(homeSpot(), 0, 0.45),
     turnTo(0, 0.5),
     // 원 쪽이 좁으면 벽 쪽으로 기운다 (무너진 무더기가 원 안으로 안 들어가게)
@@ -6512,7 +6534,7 @@ function collapseHome() {
   // 무더기는 원 바깥(문 반대쪽)에 생긴다 — 다음 날 아침 이 무더기에서 시작한다
   crumble(new Set(pieces), { x: spot, side, xmax: homeXmax() });
   Sound.slump();
-  setFace('asleep'); setTimeout(() => { if (G.state === 'collapse') setFace('tired'); }, 1800);
+  setFace('tired'); faceFlash('asleep', 1.8);
   G.state = 'collapse'; G.stateT = 0;
 }
 function fail() {
@@ -6537,7 +6559,7 @@ function failCollapse(final) {
   Sound.slump();
   G.strikes++;
   updateHud(); popStrike();
-  setFace('asleep'); setTimeout(() => { if (G.state !== 'decay' && G.state !== 'end') setFace('tired'); }, 1800);
+  setFace('tired'); faceFlash('asleep', 1.8);
 }
 
 // --------------------------------------------------------------- 얼굴 갱신
@@ -6863,6 +6885,7 @@ const Ending = (() => {
       shown = true;
       G.state = 'end';
       $('endDays').textContent = G.worked + '일';
+      pauseBtn.classList.add('hidden');
       $('end').classList.remove('hidden');
     }
   }
@@ -7032,6 +7055,7 @@ function startIntro() {
   Sound.slump();
   setFace('asleep');
   G.state = 'intro'; G.stateT = 0;
+  pauseBtn.classList.remove('hidden');
 }
 buildCover();
 setFace('panic');
@@ -7057,7 +7081,8 @@ $('againBtn').addEventListener('click', () => {
 $('reloadBtn').addEventListener('click', () => location.reload());
 
 // --------------------------------------------------------------- 루프
-let paused = false, glLost = false, lastT = performance.now();
+const pauseBtn = $('pauseBtn');
+let manualPause = false, paused = document.hidden, glLost = false, lastT = performance.now();
 let CATCHUP = false, FROZEN = false;   // 점검용 (FROZEN: 게임 시간을 멈추고 그리기만)
 function frame(now) {
   requestAnimationFrame(frame);
@@ -7073,23 +7098,33 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
-// 숨겨지면 멈추고 소리 끄기, 돌아오면 다시
-function pauseGame() {
-  if (paused) return;
-  paused = true;
-  stopInput();
-  Sound.suspend();
+function syncPause(pageHidden = document.hidden) {
+  const shouldPause = manualPause || pageHidden;
+  if (paused === shouldPause) return;
+  paused = shouldPause;
+  if (paused) {
+    stopInput();
+    Sound.suspend();
+  } else {
+    lastT = performance.now();
+    Sound.resume();
+  }
 }
-function resumeGame() {
-  if (!paused) return;
-  paused = false;
-  lastT = performance.now();
-  Sound.resume();
-  if (glLost) setTimeout(() => { if (glLost && !document.hidden) showReload(); }, 1500);
+pauseBtn.addEventListener('click', () => {
+  manualPause = !manualPause;
+  document.body.classList.toggle('game-paused', manualPause);
+  const label = manualPause ? '이어하기' : '일시정지';
+  pauseBtn.setAttribute('aria-label', label);
+  pauseBtn.title = label;
+  syncPause();
+});
+function syncPageVisibility() {
+  syncPause();
+  if (glLost && !document.hidden) setTimeout(() => { if (glLost && !document.hidden) showReload(); }, 1500);
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); else resumeGame(); });
-window.addEventListener('pagehide', pauseGame);
-window.addEventListener('pageshow', () => { if (!document.hidden) resumeGame(); });
+document.addEventListener('visibilitychange', syncPageVisibility);
+window.addEventListener('pagehide', () => syncPause(true));
+window.addEventListener('pageshow', syncPageVisibility);
 
 // WebGL 이 끊겼다 돌아올 때
 function showReload() { $('reload').classList.remove('hidden'); }
