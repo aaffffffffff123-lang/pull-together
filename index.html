@@ -39,19 +39,12 @@
     position: fixed; z-index: 11;
     left: calc(env(safe-area-inset-left, 0px) + 17px);
     bottom: calc(env(safe-area-inset-bottom, 0px) + 17px);
-    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    box-sizing: border-box; min-width: 44px; min-height: 44px; padding: 4px 12px 4px 5px;
-    border: 2px solid #1d2b57; border-radius: 999px; background: #fff7df; color: #1d2b57;
-    box-shadow: 0 3px 0 #1d2b57; font-size: 14px; font-weight: 800; text-decoration: none;
-    touch-action: manipulation;
+    display: grid; place-items: center; width: 44px; height: 44px;
+    border-radius: 50%; touch-action: manipulation;
   }
-  .arcade-link svg { display: block; width: 30px; height: 30px; }
-  .arcade-link:active { transform: translateY(2px); box-shadow: 0 1px 0 #1d2b57; }
-  .arcade-link:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
-  @media (max-width: 600px) {
-    .arcade-link { padding: 4px; }
-    .arcade-link span { display: none; }
-  }
+  .arcade-link svg { display: block; width: 36px; height: 36px; }
+  .arcade-link:active svg { transform: scale(.93); }
+  .arcade-link:focus-visible { outline: 3px solid #1d2b57; outline-offset: 2px; }
 
   .hud {
     position: fixed; left: 0; right: 0; top: 0; z-index: 5;
@@ -156,7 +149,7 @@
 </head>
 <body>
 <div id="stage"></div>
-<a class="arcade-link" href="https://aaffffffffff123-lang.github.io/arcade/" aria-label="혐규오락실로 이동" title="혐규오락실">
+<a class="arcade-link" href="https://aaffffffffff123-lang.github.io/arcade/" aria-label="혐규오락실로 이동">
   <svg viewBox="0 0 48 48" aria-hidden="true">
   <path d="M24.00 2.84 C27.19 2.93 30.48 3.49 33.44 4.70 C36.39 5.91 39.79 7.65 41.72 10.08 C43.64 12.51 44.41 16.18 44.97 19.28 C45.53 22.39 45.73 25.72 45.08 28.74 C44.42 31.76 43.07 35.11 41.06 37.40 C39.05 39.69 35.87 41.15 33.03 42.47 C30.19 43.79 27.09 45.14 24.00 45.31 C20.91 45.47 17.40 44.72 14.49 43.46 C11.58 42.19 8.30 40.21 6.54 37.72 C4.78 35.22 4.45 31.57 3.93 28.51 C3.41 25.45 2.76 22.23 3.42 19.37 C4.08 16.52 6.10 13.90 7.91 11.36 C9.72 8.82 11.61 5.56 14.29 4.14 C16.97 2.72 20.81 2.75 24.00 2.84 Z" fill="#221D1F"/>
   <g stroke="#EFF1EC" stroke-width="2.2" stroke-linecap="round" fill="none">
@@ -171,7 +164,6 @@
   </g>
   <path d="M19.9 32.3a4.6 4.6 0 0 0 8.2 0" fill="none" stroke="#EFF1EC" stroke-width="2.3" stroke-linecap="round"/>
   </svg>
-  <span>혐규오락실</span>
 </a>
 
 <div class="hud hidden" id="hud">
