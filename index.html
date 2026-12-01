@@ -4059,7 +4059,10 @@ const CFG = {
   TILT_MAX: 0.6,           // 들고 가던 토막이 이만큼 기울면 똑바로 세운다(rad)
   CIRCLE_R: 0.5,           // 바닥 원 반지름(m) — 이 안에 다 쌓아야 한다 (팔·몸통 토막 폭 75cm 에 양쪽 12cm 남짓 여유)
   CIRCLE_TOL: 0.012,       // 원 테두리 선 두께만큼은 봐준다(m) — 바닥 기준: 원 밖 바닥에 닿으면 안 된다
-  GRIP: 0.03,              // 원 안 탑에서 맞닿은 면을 실제보다 이만큼(m) 넓게 받친다 (말랑해서 눌려 퍼진 만큼) — 조금만: 무게중심이 받침 밖으로 3cm 넘게 나가면 기운다
+  GRIP: 0.045,             // 첫날: 원 안 탑에서 평평하게 맞닿은 면을 실제보다 이만큼(m) 넓게 받친다 (말랑해서 눌려 퍼진 만큼) — 무게중심이 받침 밖으로 이만큼 넘게 나가면 기운다
+  GRIP_ZERO_DAY: 30,       // 받쳐 주는 폭이 날마다 줄어 이 날부터는 0 (그냥 물리) — 버티는 힘이 점점 빠진다
+  GRIP_FACE: 0.05,         // 면과 면으로 이만큼(m) 넘게 맞닿아야 받친다 — 모서리·꼭짓점·둥근 데 걸친 건 안 받쳐서 굴러떨어진다
+  GRIP_LEVEL: 0.9,         // 맞닿은 면이 이만큼 수평에 가까워야 받친다 (닿은 면 수직 방향의 세로 성분 — 0.9 면 25° 안쪽)
   RELEASE_V: 0.35,         // 손을 뗄 때 토막 속도 한계(m/s) — 놓으면 그 자리에 살며시 (기세로 날아가 탑을 치지 않게)
   RELEASE_W: 1.5,          // 손을 뗄 때 회전 속도 한계(rad/s)
   PULSE_EVERY: 1.6,        // 원 밖에 남은 토막이 꿈틀거리는 간격(초)
@@ -5459,7 +5462,8 @@ function updateFace(F, dt, joined, otherWorld, selfWorld) {
 // =====================================================================
 //  물리: 토막(piece) — 붙는 것 없이 얹힌 대로 버틴다
 //   - 토막끼리 전부 부딪힌다 (밀리고 튕기고, 겹치거나 파묻히지 않는다)
-//   - 원 안 탑에서는 말랑한 토막이 맞닿은 면을 조금 넓게 받친다(GRIP) — 대충 맞으면 버티고, 많이 삐뚤면 무너진다
+//   - 원 안 탑에서는 말랑한 토막이 평평하게 맞닿은 면을 조금 넓게 받친다(GRIP) — 반듯하게 얹으면 버티고,
+//     모서리·꼭짓점으로 걸치면 굴러떨어진다. 받쳐 주는 폭은 날마다 줄어든다
 //   - 무너질 때는 앞뒤로 포개지며 그 자리에 털썩 내려앉는다 (다른 층끼리는 안 부딪힌다)
 // =====================================================================
 let world = null, ground = null;
@@ -5596,17 +5600,27 @@ function analyzeStack() {
 
 // ---------------------------------------------------------------------
 // 말랑한 토막이라 얹힌 면이 눌려 퍼지는 만큼 실제보다 조금 넓게 받친다 (원 안 탑에서만)
-//   맞닿은 두 토막(또는 원 안 바닥과 토막) 사이에 '도는 것만 붙잡는' 이음을 건다:
-//   서로 꺾여 넘어가려는 회전을 그 자리에 실린 무게 × GRIP(m) 만큼까지 버틴다. 그 이상 삐뚤면 그대로 넘어간다.
+//   면과 면으로 평평하게 맞닿은 두 토막(또는 원 안 바닥과 토막) 사이에만 '도는 것만 붙잡는' 이음을 건다:
+//   서로 꺾여 넘어가려는 회전을 그 자리에 실린 무게 × 받침 폭(m) 만큼까지 버틴다. 그 이상 삐뚤면 그대로 넘어간다.
+//   모서리·꼭짓점·둥근 데 걸치거나 옆으로 맞댄 건 안 받친다 — 그냥 물리라 균형이 안 맞으면 굴러떨어진다.
+//   받침 폭은 첫날 CFG.GRIP 에서 날마다 줄어 CFG.GRIP_ZERO_DAY 일째부터는 0 (버티는 힘이 점점 빠진다)
 //   (자리 잡기·미끄러짐·떨어짐은 그대로 물리이고, 손으로 집으면 바로 풀린다)
 // ---------------------------------------------------------------------
 const grips = new Map();    // key → { j, A, B, miss }
+let gripW = CFG.GRIP;       // 오늘 받쳐 주는 폭(m) — 하루 시작할 때 정한다
+const gripForDay = (day) => CFG.GRIP * clamp((CFG.GRIP_ZERO_DAY - day) / (CFG.GRIP_ZERO_DAY - 1), 0, 1);
 const gripKey = (A, B) => (B ? (A.id < B.id ? A.id + ':' + B.id : B.id + ':' + A.id) : A.id + ':g');
 function dropGrip(key) { const g = grips.get(key); if (!g) return; try { world.destroyJoint(g.j); } catch (e) {} grips.delete(key); }
 function dropGripsOf(P) { for (const [k, g] of [...grips]) if (g.A === P || g.B === P) dropGrip(k); }
 function clearGrips() { for (const k of [...grips.keys()]) dropGrip(k); }
+// 평평하게 맞닿았나: 닿은 점이 두 개(면과 면)이고, 둘 사이가 GRIP_FACE 넘게 벌어져 있고, 닿은 면이 거의 수평
+function flatContact(wm, n) {
+  if (n < 2 || Math.abs(wm.normal.y) < CFG.GRIP_LEVEL) return false;
+  const p = wm.points[0], q = wm.points[1];
+  return Math.hypot(p.x - q.x, p.y - q.y) >= CFG.GRIP_FACE;
+}
 function updateGrip() {
-  if (!CFG.GRIP || !stackSet.size) { if (grips.size) clearGrips(); return; }
+  if (!gripW || !stackSet.size) { if (grips.size) clearGrips(); return; }
   const L = zoneL(), R = zoneR();
   for (const g of grips.values()) g.miss++;
   for (let c = world.getContactList(); c; c = c.getNext()) {
@@ -5622,11 +5636,14 @@ function updateGrip() {
     else if (pa || pb) {
       A = pa || pb;
       if ((pa ? ub : ua) instanceof Piece || (pa ? fb : fa).getUserData() !== 'floor') continue;
-      const wm = c.getWorldManifold(null);
+    } else continue;
+    const key = gripKey(A, B), wm = c.getWorldManifold(null);
+    if (!B) {   // 바닥은 원 안에서 닿은 것만
       let inZone = true; for (let i = 0; i < n; i++) { const x = wm.points[i].x; if (x < L || x > R) inZone = false; }
       if (!inZone) continue;
-    } else continue;
-    const T = (N / CFG.STEP) * CFG.GRIP, key = gripKey(A, B);
+    }
+    if (!flatContact(wm, n)) { if (grips.has(key)) dropGrip(key); continue; }
+    const T = (N / CFG.STEP) * gripW;
     const g = grips.get(key);
     if (g) { g.miss = 0; g.j.setMaxTorque(T); continue; }
     const j = world.createJoint(new pl.MotorJoint({ maxForce: 0, maxTorque: T, correctionFactor: 0, collideConnected: true }, B ? B.body : ground, A.body));
@@ -6260,6 +6277,7 @@ const NO_FLAGS = new Set();
 // --------------------------------------------------------------- 상태 전환
 function beginDay() {
   G.state = 'play'; G.stateT = 0; G.timeLeft = CFG.DAY_SECONDS; G.snoozeIdx = 0; G.firstGrab = false; G.holdT = 0; G.pulseT = 0;
+  gripW = gripForDay(G.day);
   hud(true); updateHud(); setZoneProgress(0);
   Sound.alarmStart(1, null);
   setFace('tired'); faceFlash('alarm', 1.8);
