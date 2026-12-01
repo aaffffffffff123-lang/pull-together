@@ -5754,7 +5754,11 @@ function startDrag(P, wx, wy) {
   sinkRelease(P);
   const na = angDiff(P.a, 0); if (na !== P.a) P.body.setTransform(P.body.getPosition(), na);
   // 가벼운 토막도 무더기 밑에서 잡아 빼낼 수 있게 힘은 최소 8kg 무게 기준
-  const joint = world.createJoint(new pl.MouseJoint({ maxForce: Math.max(P.mass, 8) * G_ * CFG.GRAB_FORCE, frequencyHz: 5, dampingRatio: 0.9 }, ground, P.body, V2(wx, wy)));
+  // ground에는 바닥과 벽도 붙어 있어 집는 동안에도 충돌을 유지해야 한다.
+  const joint = world.createJoint(new pl.MouseJoint({
+    maxForce: Math.max(P.mass, 8) * G_ * CFG.GRAB_FORCE,
+    frequencyHz: 5, dampingRatio: 0.9, collideConnected: true,
+  }, ground, P.body, V2(wx, wy)));
   P.body.setAwake(true); P.body.setBullet(true);
   drag = { piece: P, joint, wx, wy, tx: wx, ty: wy, ox: 0, oy: 0 };
 }
@@ -6369,7 +6373,7 @@ function setFlags(set, dt = 0) {
 }
 const NO_FLAGS = new Set();
 // --------------------------------------------------------------- 판정 보이기
-//   토막이 바닥에 실제로 닿은 점(판정에 쓰는 바로 그 점)을 그 자리에 찍는다 (손에 든 토막은 바닥을 뚫고 지나가서 놓은 뒤부터)
+//   토막이 바닥에 실제로 닿은 점(판정에 쓰는 바로 그 점)을 그 자리에 찍는다 (손에 든 토막의 표시는 놓은 뒤부터)
 //     - 빨강: 흰 선 바깥 바닥 — 선에 걸친 토막(st.straddle)과 st.crossing 만 (아직 안 쌓은 무더기·흩어진 토막은 안 찍는다)
 //     - 초록: 흰 선을 밟고 있음 — 선은 원 안이다
 //   다 쌓았는데 선 때문에 안 되는 때(st.crossing)는 원 테두리가 붉게 깜빡이고, 손을 뗀 채 잠깐 그대로면 '원 밖' 표가 붙는다
