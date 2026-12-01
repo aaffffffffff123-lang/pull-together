@@ -73,9 +73,29 @@
     width: max-content; max-width: 88vw; word-break: keep-all;
   }
   #hint.show { opacity: 1; }
+  #hint .nw { white-space: nowrap; }   /* 좁은 화면에서 괄호 말이 통째로 다음 줄로 */
 
   #ring { position: fixed; z-index: 4; width: 70px; height: 70px; margin: -35px 0 0 -35px; pointer-events: none; opacity: 0; transition: opacity .2s; left: -100px; top: -100px; }
   #ring.show { opacity: 1; }
+
+  /* 판정 보이기: 토막이 바닥에 실제로 닿은 점 (빨강 = 흰 선 바깥, 초록 = 선을 밟음 — 괜찮다), 벽에 기댄 점, 짧은 표 */
+  #marks { position: fixed; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
+  #marks i {
+    position: absolute; width: 15px; height: 15px; margin: -7.5px 0 0 -7.5px; border-radius: 50%; box-sizing: border-box;
+    border: 2.5px solid #fff; box-shadow: 0 1px 5px rgba(0, 0, 0, 0.45); opacity: 0; transition: opacity .12s;
+  }
+  #marks i.ok { background: #19b95f; }
+  #marks i.bad { background: #ff2b2b; }
+  #marks i.loud { animation: markPulse .6s ease-in-out infinite; }
+  #marks b {
+    position: absolute; margin-top: 13px; transform: translateX(-50%); padding: 3px 9px 4px; border-radius: 11px;
+    background: #ff2b2b; color: #fff; font-size: 13px; font-weight: 800; line-height: 1.2; white-space: nowrap;
+    box-shadow: 0 2px 7px rgba(0, 0, 0, 0.28); opacity: 0; transition: opacity .18s;
+  }
+  #marks b.l { margin: 0 0 0 -13px; transform: translate(-100%, -50%); }   /* 오른쪽 벽: 점 왼쪽에 */
+  #marks b.r { margin: 0 0 0 13px; transform: translate(0, -50%); }        /* 왼쪽 벽: 점 오른쪽에 */
+  #marks .show { opacity: 1; }
+  @keyframes markPulse { 50% { transform: scale(1.35); } }
 
   .screen {
     position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
@@ -177,6 +197,7 @@
   <circle id="ringArc" cx="35" cy="35" r="27" fill="none" stroke="#21a35f" stroke-width="9" stroke-linecap="round"
           stroke-dasharray="169.6" stroke-dashoffset="169.6" transform="rotate(-90 35 35)"/>
 </svg>
+<div id="marks"></div>
 
 <div class="screen" id="title">
   <div class="lid"></div>
@@ -4048,7 +4069,7 @@ const pl = planck;
 // ---------------------------------------------------------------------
 const CFG = {
   DAY_SECONDS: 170,        // 하루 준비 시간(초)
-  FORGIVE: 2,              // 못 나간 날 봐주는 횟수 (이보다 많아지면 끝)
+  FORGIVE: 0,              // 못 나간 날 봐주는 횟수 (이보다 많아지면 끝) — 0: 한 번 못 나가면 그대로 끝
   SPLIT_HOME: [2, 3],      // 집에 와서 무너질 때 늘어나는 토막 수
   SPLIT_FAIL: [2, 3],      // 못 나가고 무너질 때 늘어나는 토막 수
   SPLIT_FINAL: 6,          // 마지막에 무너질 때 더 갈라지는 수
@@ -4057,8 +4078,10 @@ const CFG = {
   FRICTION: 1.0,           // 토막끼리 미끄러지는 정도 (말랑한 살·천)
   RESTITUTION: 0.08,
   TILT_MAX: 0.6,           // 들고 가던 토막이 이만큼 기울면 똑바로 세운다(rad)
-  CIRCLE_R: 0.5,           // 바닥 원 반지름(m) — 이 안에 다 쌓아야 한다 (팔·몸통 토막 폭 75cm 에 양쪽 12cm 남짓 여유)
-  CIRCLE_TOL: 0.012,       // 원 테두리 선 두께만큼은 봐준다(m) — 바닥 기준: 원 밖 바닥에 닿으면 안 된다
+  CIRCLE_R: 0.22,          // 바닥 원 반지름(m) — 발 크기: 신발이 흰 선 안쪽에 보이게 들어간다(선 안쪽 지름 39cm, 발바닥 닿는 폭 25cm). 몸통 토막(바닥 폭 59~73cm)은 바닥에 못 놓는다 → 위로 세워야 한다
+  CLEAR_R: 0.5,            // 원 가운데에서 이만큼(m)은 비워 둔다 — 아침 무더기는 이 밖에 생기고, 탑이 원 위로 삐져나올 자리
+  CIRCLE_TOL: 0.012,       // 원 테두리 선 두께만큼은 봐준다(m) — 바닥 기준: 흰 선을 밟는 건 괜찮고, 선 바깥 바닥에 닿으면 안 된다
+  LINE_NEAR: 0.045,        // 바닥에 닿은 점이 흰 선 바깥 끝에서 이만큼(m) 안쪽까지면 초록 점을 찍어 '선 밟은 건 괜찮다'를 보여 준다 (선 두께 3.8cm + 조금)
   GRIP: 0.045,             // 첫날: 원 안 탑에서 평평하게 맞닿은 면을 실제보다 이만큼(m) 넓게 받친다 (말랑해서 눌려 퍼진 만큼) — 무게중심이 받침 밖으로 이만큼 넘게 나가면 기운다
   GRIP_ZERO_DAY: 30,       // 받쳐 주는 폭이 날마다 줄어 이 날부터는 0 (그냥 물리) — 버티는 힘이 점점 빠진다
   GRIP_FACE: 0.05,         // 면과 면으로 이만큼(m) 넘게 맞닿아야 받친다 — 모서리·꼭짓점·둥근 데 걸친 건 안 받쳐서 굴러떨어진다
@@ -4552,7 +4575,8 @@ function updateDoor(dt) {
 
 // --------------------------------------------------------------- 바닥 원 (여기 안에 쌓는다)
 const ZONE_R = CFG.CIRCLE_R;
-const ZONE_X = Math.min(HALF_W - ZONE_R - 0.3, 0.55);   // 오른쪽 벽과 30cm 넘게 띄운다 (삐져나온 토막이 벽에 기대지 않게)
+const CLEAR_R = Math.max(ZONE_R, CFG.CLEAR_R);           // 원 둘레로 비워 두는 반지름 (무더기·벽과 탑 사이)
+const ZONE_X = Math.min(HALF_W - CLEAR_R - 0.3, 0.55);   // 오른쪽 벽과 30cm 넘게 띄운다 (삐져나온 토막이 벽에 기대지 않게)
 const zone = new THREE.Group(); zone.position.set(ZONE_X, 0, 0); room.add(zone);
 const zoneMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, transparent: true, opacity: 0.96, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 const zoneRing = new THREE.Mesh(new THREE.RingGeometry(ZONE_R - 0.026, ZONE_R + 0.012, 128), zoneMat);
@@ -4578,6 +4602,15 @@ function setZoneProgress(p) {
 }
 function setZoneFade(k) {   // 1 = 보통, 0 = 안 보임 (끝에서 먼지에 덮인다)
   zoneMat.opacity = 0.96 * k; zoneRing.visible = k > 0.01;
+}
+// 다 쌓았는데 선을 넘은 토막 때문에 안 될 때 흰 테두리 위에 빨간 테두리를 덮어 깜빡인다 — a: 0 안 보임 ~ 1, k: 깜빡임 0~1
+//   (조명·톤매핑을 안 받는 재질: 밝은 방 조명 아래서도 분홍으로 바래지 않고 빨갛게)
+const zoneAlertMat = new THREE.MeshBasicMaterial({ color: 0xff2424, transparent: true, opacity: 0, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+const zoneAlert = new THREE.Mesh(zoneRing.geometry, zoneAlertMat);
+zoneAlert.rotation.x = -Math.PI / 2; zoneAlert.position.y = 0.0025; zoneAlert.visible = false; zone.add(zoneAlert);
+function setZoneAlert(a, k = 0) {
+  zoneAlert.visible = a > 0.01;
+  zoneAlertMat.opacity = a * (0.82 + 0.18 * k);
 }
 
 // --------------------------------------------------------------- 카메라 맞추기
@@ -5562,6 +5595,7 @@ function analyzeStack() {
   const L = zoneL(), R = zoneR();
   const held = drag ? drag.piece : null;
   const adj = new Map(), floorIn = new Set(), floorOut = new Set(), leaning = new Set(), touching = new Set();
+  const floorPts = [], wallPts = [];   // 바닥·벽에 실제로 닿은 점 (판정 보이기용) — 바닥 { P, x, o: 선 바깥인가 }, 벽 { P, x, y, tag }
   for (const P of pieces) adj.set(P, []);
   for (let c = world.getContactList(); c; c = c.getNext()) {
     if (!c.isTouching() || !c.isEnabled()) continue;
@@ -5579,11 +5613,15 @@ function analyzeStack() {
     if (tag === 'floor') {
       const wm = c.getWorldManifold(null);
       let out = false;
-      for (let i = 0; i < n; i++) { const x = wm.points[i].x; if (x < L || x > R) out = true; }
+      for (let i = 0; i < n; i++) { const x = wm.points[i].x, o = x < L || x > R; if (o) out = true; floorPts.push({ P, x, o }); }
       (out ? floorOut : floorIn).add(P);
     } else if (tag === 'wall' || tag === 'ceil') {
       let imp = 0; for (let i = 0; i < n; i++) imp += m.points[i].normalImpulse;
-      if (imp > P.mass * G_ * CFG.STEP * 0.12) leaning.add(P);
+      if (imp > P.mass * G_ * CFG.STEP * 0.12) {
+        leaning.add(P);
+        const wm = c.getWorldManifold(null);
+        for (let i = 0; i < n; i++) wallPts.push({ P, x: wm.points[i].x, y: wm.points[i].y, tag });
+      }
     }
   }
   const inside = new Set(), q = [];
@@ -5594,8 +5632,25 @@ function analyzeStack() {
   }
   const outside = pieces.filter((P) => !inside.has(P));
   for (const P of [...leaning]) if (!inside.has(P)) leaning.delete(P);   // 무더기가 벽에 기댄 건 상관없다 — 탑에 붙은 것만
+  // 선을 넘은 토막 — 흰 선 바깥 바닥에 닿았는데
+  //   straddle: 선에 걸쳐 있다 (닿은 점 하나는 원 안) — 닿은 점만 조용히 찍어 준다 (쌓는 중에 미리 알게)
+  //   crossing: 걸친 토막과 원 밖 바닥에서 원 안 탑에 붙은 토막을 원 안으로 쳐 주면 다 쌓인 셈일 때 그 토막들
+  //             = '다 쌓았는데 선 때문에 안 되는' 때 — 이때만 원이 붉어지고 토막이 붉게, '원 밖' 표
+  //   (무너져 흩어진 와중, 아직 쌓는 중, 손에 들고 있는 동안은 crossing 이 빈다 — 아직 안 쌓은 무더기는 아예 안 든다)
+  const straddle = new Set(), cand = new Set();
+  for (const p of floorPts) if (!p.o && floorOut.has(p.P)) { straddle.add(p.P); cand.add(p.P); }
+  for (const P of floorOut) if (adj.get(P).some((B) => inside.has(B))) cand.add(P);
+  let crossing = new Set();
+  if (cand.size && !held) {
+    const seen = new Set([...inside, ...cand]), q2 = [...seen];
+    while (q2.length) {
+      const A = q2.pop();
+      for (const B of adj.get(A)) if (!seen.has(B) && (!floorOut.has(B) || cand.has(B))) { seen.add(B); q2.push(B); }
+    }
+    if (seen.size === pieces.length) crossing = cand;
+  }
   const complete = !held && pieces.length > 0 && outside.length === 0 && leaning.size === 0;
-  return { inside, outside, complete, leaning, floorOut, touching };
+  return { inside, outside, complete, leaning, floorOut, touching, straddle, crossing, floorPts, wallPts: wallPts.filter((p) => leaning.has(p.P)) };
 }
 
 // ---------------------------------------------------------------------
@@ -5673,6 +5728,7 @@ function releaseDrag() {
   try { world.destroyJoint(d.joint); } catch (e) {}
   const P = d.piece;
   if (P.dead) return;
+  Judge.dropped(P);
   P.body.setBullet(false);
   // 손을 떼면 그 자리에 살며시 놓인다 (움직이던 기세로 날아가 탑을 치지 않게)
   const v = P.body.getLinearVelocity(), sp = Math.hypot(v.x, v.y);
@@ -5985,7 +6041,7 @@ function clearPieces() {
 }
 // 처음 상태: 토막들을 하나씩 위에서 떨어뜨려 바닥에 한 무더기로 쌓는다 (문 반대쪽에, 겹친 채 생기지 않게 쌓인 높이 위에서)
 function spawnPile(cells, cx = null) {
-  const free = ZONE_X - CFG.CIRCLE_R - 0.06 + HALF_W;      // 원 왼쪽 빈 바닥
+  const free = ZONE_X - CLEAR_R - 0.06 + HALF_W;           // 원 왼쪽 빈 바닥
   if (cx === null) cx = -HALF_W + free / 2;
   const spread = clamp(free / 2 - 0.22, 0.12, 0.6);
   for (const c of shuffle(cells.slice())) {
@@ -6011,7 +6067,7 @@ function spawnPile(cells, cx = null) {
 }
 // 처음 무더기에서 원 안으로 굴러 들어간 토막을 무더기 위로 도로 얹는다 (시작 화면이 뜨기 전에만)
 function tidyPile(settle) {
-  const edge = ZONE_X - CFG.CIRCLE_R - 0.03;
+  const edge = ZONE_X - CLEAR_R - 0.03;
   for (let it = 0; it < 6; it++) {
     const bad = pieces.filter((P) => pieceXRange(P)[1] > edge);
     if (!bad.length) return true;
@@ -6097,6 +6153,9 @@ const G = {
 
 // --------------------------------------------------------------- HUD
 const hudEl = $('hud'), dayEl = $('day'), timerEl = $('timer'), strikesEl = $('strikes');
+// 못 나간 날 표시: 봐주는 횟수 + 1 개 동그라미 (마지막이 차면 끝) — 안 봐주면(FORGIVE 0) 아예 안 보인다
+strikesEl.innerHTML = '<i></i>'.repeat(CFG.FORGIVE + 1);
+strikesEl.style.display = CFG.FORGIVE > 0 ? '' : 'none';
 const hintEl = $('hint'), ringEl = $('ring'), ringArc = $('ringArc');
 function showHint(html) { if (html) { hintEl.innerHTML = html; hintEl.classList.add('show'); } else hintEl.classList.remove('show'); G.hintOn = !!html; G.hintT = 0; }
 function hud(on) { hudEl.classList.toggle('hidden', !on); }
@@ -6222,10 +6281,10 @@ function rigAnimate(dt, moving) {
 // 집에 와서 주저앉는 자리 (문 반대쪽, 원 왼쪽) — 무더기는 원 안으로 안 넘어간다
 //   방이 넓으면 원과 벽 사이 빈 바닥 가운데쯤 (아래 토막을 빼내다 무더기가 원 안으로 쏟아지지 않게)
 const homeSpot = () => {
-  const free0 = -HALF_W + 0.1, free1 = ZONE_X - CFG.CIRCLE_R;
+  const free0 = -HALF_W + 0.1, free1 = ZONE_X - CLEAR_R;
   return clamp(Math.min(free1 - rand(0.55, 0.8), (free0 + free1) / 2 + rand(-0.15, 0.15)), -HALF_W + 0.45, HALF_W - 0.6);
 };
-const homeXmax = () => ZONE_X - CFG.CIRCLE_R - 0.05;
+const homeXmax = () => ZONE_X - CLEAR_R - 0.05;
 // 짧은 대본 실행기
 let script = null;
 function runScript(steps) { script = { steps, i: 0, t: 0 }; }
@@ -6273,21 +6332,122 @@ function setFlags(set, dt = 0) {
   }
 }
 const NO_FLAGS = new Set();
+// --------------------------------------------------------------- 판정 보이기
+//   토막이 바닥에 실제로 닿은 점(판정에 쓰는 바로 그 점)을 그 자리에 찍는다 (손에 든 토막은 바닥을 뚫고 지나가서 놓은 뒤부터)
+//     - 빨강: 흰 선 바깥 바닥 — 선에 걸친 토막(st.straddle)과 st.crossing 만 (아직 안 쌓은 무더기·흩어진 토막은 안 찍는다)
+//     - 초록: 흰 선을 밟고 있음 — 선은 원 안이다
+//   다 쌓았는데 선 때문에 안 되는 때(st.crossing)는 원 테두리가 붉게 깜빡이고, 손을 뗀 채 잠깐 그대로면 '원 밖' 표가 붙는다
+//   (쌓는 중에 방금 놓은 토막이 선에 걸치면 그 토막에도 '원 밖' 표를 2.5초쯤 띄워 준다 — 빨간 점이 뭔지 바로 알게)
+//   탑이 벽·천장에 기대 버티면 닿은 자리에 빨간 점과 '벽에 기댐' 표
+//   규칙에 걸려 붉게 보일 토막(flagged)도 여기서 정한다 — 닿았다 떨어졌다 하는 한두 프레임에 붉은 게 깜빡이지 않게 0.2초 이어 준다
+const Judge = (() => {
+  const box = $('marks');
+  const items = new Map();   // key → { e, cls, text, life, age, f }
+  const hotLine = new Map(), hotWall = new Map();   // 선을 넘은 토막 / 벽·천장에 기댄 토막 → 남은 시간(초)
+  let alert = 0, live = false, frame = 0;
+  let recent = null, recentT = 0;   // 방금 손에서 놓은 토막 — 선에 걸쳐 놓이면 다 쌓기 전이라도 '원 밖' 표를 잠깐 띄워 준다
+  function hold(map, set, dt) {
+    for (const [P, t] of map) { if (set.has(P)) continue; if (t - dt <= 0 || P.dead) map.delete(P); else map.set(P, t - dt); }
+    for (const P of set) map.set(P, 0.2);
+  }
+  function mark(key, tagName, sx, sy, dt) {
+    let m = items.get(key);
+    if (!m) { const e = document.createElement(tagName); box.appendChild(e); m = { e, cls: '', text: '', life: 0, age: 0, f: 0 }; items.set(key, m); }
+    if (m.life <= 0) m.age = 0;
+    m.age += dt; m.life = 0.2; m.f = frame;   // 잠깐 떨어졌다 다시 닿는 건 이어서 보여 준다
+    m.e.style.left = clamp(sx, 9, viewW - 9).toFixed(1) + 'px'; m.e.style.top = clamp(sy, 9, viewH - 9).toFixed(1) + 'px';   // 벽에 닿은 점이 화면 끝에 잘리지 않게
+    return m;
+  }
+  function setCls(m, cls) { if (m.cls !== cls) { m.cls = cls; m.e.className = cls; } }
+  function setText(m, t) { if (m.text !== t) { m.text = t; m.e.textContent = t; } }
+  function update(st, dt) {
+    live = true; frame++;
+    hold(hotLine, st.crossing, dt); hold(hotWall, st.leaning, dt);
+    if (recent && ((recentT += dt) > 2.5 || recent.dead)) recent = null;
+    const L = zoneL(), R = zoneR(), held = drag ? drag.piece : null;
+    // 바닥에 닿은 점 — 토막마다 왼쪽부터 번호를 매겨 같은 점이 같은 표시를 이어 쓴다
+    const per = new Map();
+    for (const p of st.floorPts) { let a = per.get(p.P); if (!a) per.set(p.P, (a = [])); a.push(p); }
+    const near = [null, null];   // 원 왼쪽·오른쪽에서 선에 가장 가까이 넘은 점 — '원 밖' 표는 쪽마다 하나만 (여럿 걸려도 겹치지 않게)
+    for (const [P, a] of per) {
+      a.sort((u, v) => u.x - v.x);
+      const loud = hotLine.has(P), bad = loud || st.straddle.has(P), told = loud || (bad && P === recent);
+      a.forEach((p, i) => {
+        let cls = null;
+        if (p.o) {
+          if (!bad) return;
+          cls = loud ? 'bad loud' : 'bad';   // 다 쌓았는데 걸린 때만 두근거린다
+          const k = p.x > ZONE_X ? 1 : 0;
+          if (told && (!near[k] || Math.abs(p.x - ZONE_X) < Math.abs(near[k].x - ZONE_X))) near[k] = { P, x: p.x };
+        } else if (p.x > R - CFG.LINE_NEAR || p.x < L + CFG.LINE_NEAR) cls = 'ok';
+        if (!cls) return;
+        const s = worldToScreen(p.x, 0, P.z || 0);
+        setCls(mark('f' + P.id + '.' + i, 'i', s.x, s.y, dt), cls + ' show');
+      });
+    }
+    near.forEach((t, k) => {
+      if (!t) return;
+      const s = worldToScreen(t.x, 0, t.P.z || 0);
+      const m = mark('t' + k, 'b', clamp(s.x, 34, viewW - 34), s.y, dt);
+      setText(m, '원 밖');
+      setCls(m, m.age > 0.3 && t.P !== held ? 'show' : '');   // 손을 뗀 채 잠깐 그대로일 때만 (옮기는 중엔 점만)
+    });
+    // 벽·천장에 기댄 점
+    const wall = new Map();
+    for (const p of st.wallPts) { let a = wall.get(p.P); if (!a) wall.set(p.P, (a = [])); a.push(p); }
+    for (const [P, a] of wall) {
+      a.sort((u, v) => u.y - v.y);
+      let sx = 0, sy = 0;
+      a.forEach((p, i) => {
+        const s = worldToScreen(p.x, p.y, P.z || 0); sx += s.x; sy += s.y;
+        setCls(mark('w' + P.id + '.' + i, 'i', s.x, s.y, dt), 'bad loud show');
+      });
+      const m = mark('v' + P.id, 'b', sx / a.length, sy / a.length, dt);
+      setText(m, a[0].tag === 'ceil' ? '천장에 닿음' : '벽에 기댐');
+      setCls(m, (a[0].x > ZONE_X ? 'l' : 'r') + (m.age > 0.3 ? ' show' : ''));
+    }
+    // 이번에 안 닿은 표시는 잠깐 뒤 흐려지고 사라진다
+    for (const [k, m] of items) {
+      if (m.f === frame) continue;
+      m.life -= dt;
+      if (m.life <= 0) setCls(m, m.cls.replace(/\s*show/, ''));
+      if (m.life < -0.3) { m.e.remove(); items.delete(k); }
+    }
+    // 원 테두리: 선을 넘은 토막이 있으면 붉게 깜빡
+    const want = hotLine.size ? 1 : 0;
+    alert += (want - alert) * Math.min(1, dt * (want > alert ? 16 : 7));
+    if (alert < 0.004) alert = 0;
+    setZoneAlert(alert, 0.5 + 0.5 * Math.sin(flagT * 7));
+  }
+  function clear() {
+    if (!live) return;
+    live = false; alert = 0;
+    for (const m of items.values()) m.e.remove();
+    items.clear(); hotLine.clear(); hotWall.clear(); recent = null;
+    setZoneAlert(0);
+  }
+  return {
+    update, clear,
+    dropped: (P) => { recent = P; recentT = 0; },   // 손에서 놓을 때
+    flagged: () => new Set([...hotLine.keys(), ...hotWall.keys()]),   // 붉게: 벽·천장에 기대 버티는 탑 토막, 다 쌓았는데 선을 넘은 토막
+    isLine: (P) => hotLine.has(P),
+  };
+})();
 
 // --------------------------------------------------------------- 상태 전환
 function beginDay() {
   G.state = 'play'; G.stateT = 0; G.timeLeft = CFG.DAY_SECONDS; G.snoozeIdx = 0; G.firstGrab = false; G.holdT = 0; G.pulseT = 0;
   gripW = gripForDay(G.day);
-  hud(true); updateHud(); setZoneProgress(0);
+  hud(true); updateHud(); setZoneProgress(0); Judge.clear();
   Sound.alarmStart(1, null);
   setFace('tired'); faceFlash('alarm', 1.8);
   if (G.day === 1 && G.strikes === 0 && G.worked === 0) {
-    showHint('순서 상관없이 토막을 전부 <b>원 안에</b> 쌓기<br><b>원 밖 바닥</b>에 닿거나 <b>벽</b>에 기대면 안 됨<br>다 쌓고 손 뗀 채 <b>3초 버티기</b>');
+    showHint('순서 상관없이 토막을 전부 <b>원 안에</b> 쌓기<br><b>원 밖 바닥</b>에 닿거나 <b>벽</b>에 기대면 안 됨 <span class="nw">(흰 선은 밟아도 됨)</span><br>다 쌓고 손 뗀 채 <b>3초 버티기</b>' + (CFG.FORGIVE ? '' : '<br>시간 안에 못 나가면 <b>그날로 끝</b>'));
   }
 }
 function success() {
   G.state = 'success'; G.stateT = 0; G.worked++;
-  stopInput(); Sound.alarmStop(); setFlags(NO_FLAGS);
+  stopInput(); Sound.alarmStop(); setFlags(NO_FLAGS); Judge.clear();
   setZoneProgress(1);
   blinkNow();
   showHint(null);
@@ -6357,7 +6517,7 @@ function collapseHome() {
 }
 function fail() {
   G.state = 'fail'; G.stateT = 0;
-  stopInput(); showHint(null); ringEl.classList.remove('show'); setZoneProgress(0); setFlags(NO_FLAGS);
+  stopInput(); showHint(null); ringEl.classList.remove('show'); setZoneProgress(0);   // 붉은 표시·닿은 점은 무너질 때까지 남긴다 ('fail')
   Sound.alarmStart(4, 2.4, 1.05);
 }
 // 시간 안에 못 나가면: 쌓던 것까지 힘이 풀려 털썩 무너지고 더 잘게 갈라진다
@@ -6446,9 +6606,11 @@ function updatePlay(dt) {
         if (G.holdT > 0) { ringEl.classList.remove('show'); setZoneProgress(0); }
         G.holdT = 0;
       }
-      // 원 밖에 몇 개 안 남았으면 그 토막들이 꿈틀거리고 붉게 깜빡여 알려 준다. 벽에 기대 버티는 토막은 늘 붉게
-      const left = st.outside.filter((P) => (!drag || P !== drag.piece) && st.touching.has(P));
-      const flags = new Set([...st.leaning].filter((P) => st.inside.has(P)));   // 탑에 붙은 토막만 (무더기가 벽에 기댄 건 상관없다)
+      // 원 밖에 몇 개 안 남았으면 그 토막들이 꿈틀거리고 붉게 깜빡여 알려 준다
+      //   벽에 기대 버티는 탑 토막, 원 밖 바닥에 닿은 채 탑에 걸린(선을 넘은) 토막은 바로 붉게 — 닿은 점·표도 같이 (Judge)
+      if (G.state === 'play') Judge.update(st, dt);
+      const left = st.outside.filter((P) => (!drag || P !== drag.piece) && st.touching.has(P) && !Judge.isLine(P));   // 선 넘은 토막은 꿈틀 대신 '원 밖' 표
+      const flags = G.state === 'play' ? Judge.flagged() : new Set();
       if (G.state === 'play' && !drag && left.length && left.length <= CFG.PULSE_LEFT) {
         for (const P of left) flags.add(P);
         G.pulseT += dt;
@@ -6473,10 +6635,18 @@ function updatePlay(dt) {
       if (G.stateT > 4.0 && (!sink || sink.net || G.stateT > 5.2)) { G.day++; beginDay(); }   // 무더기가 다 내려앉은 뒤에 아침
       break;
     case 'fail':
-      if (!G.failDone) { const st = analyzeStack(); stackSet = st.inside; } else stackSet = new Set();
+      if (!G.failDone) {
+        const st = analyzeStack(); stackSet = st.inside;
+        // 무너지기 전까지 왜 못 나갔는지 그대로 보여 준다 — 선을 넘은 토막·벽에 기댄 토막(닿은 점·표), 몇 개 안 남은 토막
+        Judge.update(st, dt);
+        const flags = Judge.flagged(), left = st.outside.filter((P) => st.touching.has(P) && !Judge.isLine(P));
+        if (left.length <= CFG.PULSE_LEFT) for (const P of left) flags.add(P);
+        setFlags(flags, dt);
+      } else stackSet = new Set();
       physicsTick(dt);
       if (G.stateT > 2.5 && !G.failDone) {
         G.failDone = true;
+        setFlags(NO_FLAGS); Judge.clear();
         const final = G.strikes + 1 > CFG.FORGIVE;
         failCollapse(final);
         if (final) { G.state = 'ending'; G.stateT = 0; G.failDone = false; }
@@ -6498,6 +6668,7 @@ function updatePlay(dt) {
       Ending.update(dt);
       break;
   }
+  if (G.state !== 'play' && !(G.state === 'fail' && !G.failDone)) Judge.clear();   // 판정 표시는 놀이 중·못 나가고 무너지기 전까지만
   updateDoor(dt);
   sqFrame++;
   if (G.state !== 'decay' && G.state !== 'end') for (const P of pieces) syncPiece(P, dt);
