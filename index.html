@@ -54,7 +54,15 @@
     border: none; border-radius: 50%; color: #1d2b57; background: rgba(255, 255, 255, .93);
     box-shadow: 0 3px 12px rgba(20, 50, 70, .18); cursor: pointer; touch-action: manipulation;
   }
-  #pauseBtn:focus-visible { outline: 3px solid #1d2b57; outline-offset: 2px; }
+  #earlyRetry {
+    position: fixed; z-index: 6;
+    right: calc(env(safe-area-inset-right, 0px) + 69px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 17px);
+    min-height: 44px; padding: 0 12px; border: 0; border-radius: 999px;
+    background: rgba(255, 255, 255, .9); color: #1d2b57;
+    font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; touch-action: manipulation;
+  }
+  #earlyRetry:focus-visible, #pauseBtn:focus-visible { outline: 3px solid #1d2b57; outline-offset: 2px; }
   #pauseBtn svg { width: 22px; height: 22px; fill: currentColor; }
   #pauseBtn .play-icon, .game-paused #pauseBtn .pause-icon { display: none; }
   .game-paused #pauseBtn .play-icon { display: block; }
@@ -207,6 +215,7 @@
     <path class="play-icon" d="M7 3.5v17L20 12z"/>
   </svg>
 </button>
+<button id="earlyRetry" class="hidden" type="button">다시 하기</button>
 <div class="hud hidden" id="hud">
   <div class="pill" id="day">1일째</div>
   <div class="pill" id="timer">2:40</div>
@@ -5616,6 +5625,7 @@ function analyzeStack() {
   const L = zoneL(), R = zoneR();
   const held = drag ? drag.piece : null;
   const adj = new Map(), floorIn = new Set(), floorOut = new Set(), leaning = new Set(), touching = new Set();
+  const straddle = new Set();
   const floorPts = [], wallPts = [];   // 바닥·벽에 실제로 닿은 점 (판정 보이기용) — 바닥 { P, x, o: 선 바깥인가 }, 벽 { P, x, y, tag }
   for (const P of pieces) adj.set(P, []);
   for (let c = world.getContactList(); c; c = c.getNext()) {
@@ -5633,9 +5643,15 @@ function analyzeStack() {
     touching.add(P);
     if (tag === 'floor') {
       const wm = c.getWorldManifold(null);
-      let out = false;
-      for (let i = 0; i < n; i++) { const x = wm.points[i].x, o = x < L || x > R; if (o) out = true; floorPts.push({ P, x, o }); }
+      let left = Infinity, right = -Infinity;
+      for (let i = 0; i < n; i++) {
+        const x = wm.points[i].x;
+        left = Math.min(left, x); right = Math.max(right, x);
+        floorPts.push({ P, x, o: x < L || x > R });
+      }
+      const out = left < L || right > R;
       (out ? floorOut : floorIn).add(P);
+      if (out && left <= R && right >= L) straddle.add(P);
     } else if (tag === 'wall' || tag === 'ceil') {
       let imp = 0; for (let i = 0; i < n; i++) imp += m.points[i].normalImpulse;
       if (imp > P.mass * G_ * CFG.STEP * 0.12) {
@@ -5654,12 +5670,11 @@ function analyzeStack() {
   const outside = pieces.filter((P) => !inside.has(P));
   for (const P of [...leaning]) if (!inside.has(P)) leaning.delete(P);   // 무더기가 벽에 기댄 건 상관없다 — 탑에 붙은 것만
   // 선을 넘은 토막 — 흰 선 바깥 바닥에 닿았는데
-  //   straddle: 선에 걸쳐 있다 (닿은 점 하나는 원 안) — 닿은 점만 조용히 찍어 준다 (쌓는 중에 미리 알게)
+  //   straddle: 바닥 접점 사이에 원 경계가 있다. 양 끝 모두 반대편 선 밖인 넓은 토막도 포함한다.
   //   crossing: 걸친 토막과 원 밖 바닥에서 원 안 탑에 붙은 토막을 원 안으로 쳐 주면 다 쌓인 셈일 때 그 토막들
   //             = '다 쌓았는데 선 때문에 안 되는' 때 — 이때만 원이 붉어지고 토막이 붉게, '원 밖' 표
   //   (무너져 흩어진 와중, 아직 쌓는 중, 손에 들고 있는 동안은 crossing 이 빈다 — 아직 안 쌓은 무더기는 아예 안 든다)
-  const straddle = new Set(), cand = new Set();
-  for (const p of floorPts) if (!p.o && floorOut.has(p.P)) { straddle.add(p.P); cand.add(p.P); }
+  const cand = new Set(straddle);
   for (const P of floorOut) if (adj.get(P).some((B) => inside.has(B))) cand.add(P);
   let crossing = new Set();
   if (cand.size && !held) {
@@ -6391,8 +6406,12 @@ const Judge = (() => {
     for (const p of st.floorPts) { let a = per.get(p.P); if (!a) per.set(p.P, (a = [])); a.push(p); }
     const near = [null, null];   // 원 왼쪽·오른쪽에서 선에 가장 가까이 넘은 점 — '원 밖' 표는 쪽마다 하나만 (여럿 걸려도 겹치지 않게)
     for (const [P, a] of per) {
+      if (P === held) continue;
       a.sort((u, v) => u.x - v.x);
-      const loud = hotLine.has(P), bad = loud || st.straddle.has(P), told = loud || (bad && P === recent);
+      const spansBothSides = a[0].x < L && a[a.length - 1].x > R;
+      const loud = hotLine.has(P);
+      const bad = loud || (st.straddle.has(P) && (!spansBothSides || P === recent));
+      const told = loud || (bad && P === recent);
       a.forEach((p, i) => {
         let cls = null;
         if (p.o) {
@@ -6407,7 +6426,7 @@ const Judge = (() => {
       });
     }
     near.forEach((t, k) => {
-      if (!t) return;
+      if (!t || (k === 1 && near[0]?.P === t.P)) return;
       const s = worldToScreen(t.x, 0, t.P.z || 0);
       const m = mark('t' + k, 'b', clamp(s.x, 34, viewW - 34), s.y, dt);
       setText(m, '원 밖');
@@ -6671,7 +6690,10 @@ function updatePlay(dt) {
         setFlags(NO_FLAGS); Judge.clear();
         const final = G.strikes + 1 > CFG.FORGIVE;
         failCollapse(final);
-        if (final) { G.state = 'ending'; G.stateT = 0; G.failDone = false; }
+        if (final) {
+          G.state = 'ending'; G.stateT = 0; G.failDone = false;
+          earlyRetry.classList.toggle('hidden', !hasSeenEnding);
+        }
       }
       if (G.failDone && G.stateT > 6.5 && (!sink || sink.net || G.stateT > 7.7)) {
         G.failDone = false;
@@ -6701,6 +6723,11 @@ function updatePlay(dt) {
 // =====================================================================
 //  끝: 다 무너진 채로 시간만 흐른다 — 먼지, 얼룩, 냄새, 파리
 // =====================================================================
+const earlyRetry = $('earlyRetry');
+const endingSeenKey = 'pull-together:ending-seen';
+let hasSeenEnding = false;
+try { hasSeenEnding = localStorage.getItem(endingSeenKey) === '1'; } catch {}
+
 const Ending = (() => {
   const DUR = 52;
   let t = 0, on = false, shown = false;
@@ -6884,6 +6911,11 @@ const Ending = (() => {
     if (t >= DUR && !shown) {
       shown = true;
       G.state = 'end';
+      if (!hasSeenEnding) {
+        hasSeenEnding = true;
+        try { localStorage.setItem(endingSeenKey, '1'); } catch {}
+      }
+      earlyRetry.classList.add('hidden');
       $('endDays').textContent = G.worked + '일';
       pauseBtn.classList.add('hidden');
       $('end').classList.remove('hidden');
@@ -7068,7 +7100,11 @@ $('startBtn').addEventListener('click', () => {
   setTimeout(() => t.classList.add('hidden'), 380);
   startIntro();
 });
-$('againBtn').addEventListener('click', () => {
+function restartGame() {
+  const canRetryEarly = hasSeenEnding && (G.state === 'ending' || G.state === 'decay');
+  if (G.state !== 'end' && !canRetryEarly) return;
+  earlyRetry.classList.add('hidden');
+  if (manualPause) setManualPause(false);
   Sound.init(); Sound.resume(); Sound.stopAll();
   $('end').classList.add('hidden');
   Ending.reset();
@@ -7077,7 +7113,9 @@ $('againBtn').addEventListener('click', () => {
   camCover = 0; aimCamera();
   scatterStart();
   beginDay();
-});
+}
+$('againBtn').addEventListener('click', restartGame);
+earlyRetry.addEventListener('click', restartGame);
 $('reloadBtn').addEventListener('click', () => location.reload());
 
 // --------------------------------------------------------------- 루프
@@ -7110,14 +7148,15 @@ function syncPause(pageHidden = document.hidden) {
     Sound.resume();
   }
 }
-pauseBtn.addEventListener('click', () => {
-  manualPause = !manualPause;
+function setManualPause(value) {
+  manualPause = value;
   document.body.classList.toggle('game-paused', manualPause);
   const label = manualPause ? '이어하기' : '일시정지';
   pauseBtn.setAttribute('aria-label', label);
   pauseBtn.title = label;
   syncPause();
-});
+}
+pauseBtn.addEventListener('click', () => setManualPause(!manualPause));
 function syncPageVisibility() {
   syncPause();
   if (glLost && !document.hidden) setTimeout(() => { if (glLost && !document.hidden) showReload(); }, 1500);
