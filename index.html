@@ -4102,6 +4102,7 @@ const CFG = {
   FORGIVE: 0,              // 못 나간 날 봐주는 횟수 (이보다 많아지면 끝) — 0: 한 번 못 나가면 그대로 끝
   SPLIT_HOME: [2, 3],      // 집에 와서 무너질 때 늘어나는 토막 수
   SPLIT_FAIL: [2, 3],      // 못 나가고 무너질 때 늘어나는 토막 수
+  GENTLE_JAW_UNTIL: 5,     // 이 날까지 새로 만들 턱 반쪽은 특히 좁고 중심이 벗어난 절단을 다시 뽑는다
   SPLIT_FINAL: 6,          // 마지막에 무너질 때 더 갈라지는 수
   HOLD_SECONDS: 3.0,       // 다 쌓고 버텨야 하는 시간
   GRAB_FORCE: 6,           // 손으로 끄는 힘(무게의 배수)
@@ -5237,6 +5238,7 @@ function disposeCell(c) {
 }
 // 처음 상태 10토막 — 한 단에 한 조각씩. 팔이 있는 단은 팔·몸통·팔이 한 토막이다
 //   발 / 정강이 / 정강이 위 / 허벅지 / 손 닿는 단 / 배+팔 / 가슴+팔 / 어깨 / 얼굴 아래 / 얼굴 위
+const JAW_BASE_Y = 1.46;
 function startCells() {
   const R = (y0, y1, regs) => ({ y0, y1, regs });
   const LEGS = ['pantsL', 'pantsR'], TRUNK = ['pelvis', 'chest', 'armL', 'armR'];
@@ -5248,8 +5250,8 @@ function startCells() {
     R(0.745, 0.93, ['pantsL', 'pantsR', 'handL', 'handR', 'armL', 'armR', 'pelvis']),
     R(0.93, 1.115, TRUNK),
     R(1.115, 1.30, TRUNK),
-    R(1.30, 1.46, ['chest', 'armL', 'armR', 'head']),
-    R(1.46, 1.615, ['head']),
+    R(1.30, JAW_BASE_Y, ['chest', 'armL', 'armR', 'head']),
+    R(JAW_BASE_Y, 1.615, ['head']),
     R(1.615, INF, ['head']),
   ].map(makeCell);
 }
@@ -5277,7 +5279,20 @@ function cutAllowed(c, axis, v) {
   if (c.lo < 1.57 && c.hi > 1.54 && av > 0.004 && av < 0.05) return false;     // 입
   return true;
 }
-function splitOnce(cells) {
+function cellShape(c) {
+  return new pl.Polygon(c.poly.map(([x, y]) => V2(x, y)));
+}
+// 혼자 살짝 기울어도 다른 쪽에 기대어 설 수 있다. 밑변과 중심 이탈이 모두 극단적인 턱만 거른다.
+function hasPrecariousJawBase(c) {
+  const shape = cellShape(c);
+  const vertices = shape.m_vertices.slice(0, shape.m_count);
+  const low = Math.min(...vertices.map(p => p.y));
+  const base = vertices.filter(p => p.y <= low + 0.0001);
+  const left = Math.min(...base.map(p => p.x)), right = Math.max(...base.map(p => p.x));
+  const center = shape.m_centroid.x;   // 게임 강체와 같은 균일 밀도 다각형의 질량중심
+  return right - left < 0.015 && (center < left - 0.02 || center > right + 0.02);
+}
+function splitOnce(cells, playDay) {
   const cands = cells.filter((c) => !c.empty);
   if (!cands.length) return null;
   for (let attempt = 0; attempt < 40; attempt++) {
@@ -5307,6 +5322,10 @@ function splitOnce(cells) {
       const spans = supportSpans(c, cells);
       const onTop = (K) => !spans || spans.some(([l, r]) => K.cx > l + 0.02 && K.cx < r - 0.02);
       if (!onTop(A) || !onTop(B)) { disposeCell(A); disposeCell(B); continue; }
+      if (playDay > 0 && playDay <= CFG.GENTLE_JAW_UNTIL && c.y0 === JAW_BASE_Y &&
+          c.regs.length === 1 && c.regs[0] === 'head' && (hasPrecariousJawBase(A) || hasPrecariousJawBase(B))) {
+        disposeCell(A); disposeCell(B); continue;
+      }
     }
     const i = cells.indexOf(c);
     const next = cells.slice(0, i).concat([A, B], cells.slice(i + 1));
@@ -5315,10 +5334,10 @@ function splitOnce(cells) {
   return null;
 }
 // n 번 가른다. 반환: 새 토막 목록과 [부모, 자식A, 자식B] 목록 (부모는 아직 버리지 않았다)
-function splitCells(cells, n) {
+function splitCells(cells, n, playDay) {
   const made = [];
   for (let k = 0; k < n; k++) {
-    const r = splitOnce(cells);
+    const r = splitOnce(cells, playDay);
     if (!r) break;
     cells = r.cells; made.push(r.made);
   }
@@ -5564,7 +5583,7 @@ class Piece {
     this.id = ++pieceSeq;
     this.cell = cell;
     this.body = world.createBody({ type: 'dynamic', position: V2(x, y), angle: a, linearDamping: 0.05, angularDamping: 0.4 });
-    this.body.createFixture(new pl.Polygon(cell.poly.map((p) => V2(p[0], p[1]))), {
+    this.body.createFixture(cellShape(cell), {
       density: CFG.DENSITY, friction: CFG.FRICTION, restitution: CFG.RESTITUTION,
     });
     this.body.setUserData(this);
@@ -6187,7 +6206,7 @@ function spawnBody(body, cells, x0) {
 // =====================================================================
 const G = {
   state: 'title', day: 1, strikes: 0, worked: 0, timeLeft: CFG.DAY_SECONDS,
-  firstGrab: false, holdT: 0, stateT: 0, snoozeIdx: 0, cells: [],
+  firstGrab: false, holdT: 0, peakInside: 0, stateT: 0, snoozeIdx: 0, cells: [],
   hintOn: false, hintT: 0, body: null, failDone: false, pulseT: 0, stack: null,
 };
 
@@ -6481,6 +6500,7 @@ const Judge = (() => {
 // --------------------------------------------------------------- 상태 전환
 function beginDay() {
   G.state = 'play'; G.stateT = 0; G.timeLeft = CFG.DAY_SECONDS; G.snoozeIdx = 0; G.firstGrab = false; G.holdT = 0; G.pulseT = 0;
+  G.peakInside = 0;
   gripW = gripForDay(G.day);
   pauseBtn.classList.remove('hidden');
   hud(true); updateHud(); setZoneProgress(0); Judge.clear();
@@ -6542,7 +6562,7 @@ function collapseHome() {
   const side = -rig.leanSide, spot = rig.root.position.x;   // leanSide 1 = 왼쪽(-x)으로 기욺
   destroyRig();
   for (const [id, ps] of poses) ps.layer = (G.body.pose.get(id) || {}).layer || 0;   // 원 안 바닥에 앞뒤로 누워 있던 토막은 그 층 그대로
-  const res = splitCells(G.cells, randi(CFG.SPLIT_HOME[0], CFG.SPLIT_HOME[1]));
+  const res = splitCells(G.cells, randi(CFG.SPLIT_HOME[0], CFG.SPLIT_HOME[1]), G.day + 1);
   for (const [p, A, B] of res.made) { const ps = poses.get(p.id); if (ps) { poses.set(A.id, ps); poses.set(B.id, ps); } }
   G.cells = res.cells;
   for (const c of G.cells) {
@@ -6560,7 +6580,21 @@ function collapseHome() {
   setFace('tired'); faceFlash('asleep', 1.8);
   G.state = 'collapse'; G.stateT = 0;
 }
-function fail() {
+// 이 기기에서 처음 시간이 끝난 순간만 기록한다. 실패 연출로 탑이 무너지거나 손이 풀리기 전의 판정이다.
+function recordFirstTimeout(st) {
+  const key = 'pull-together:first-timeout:v1';
+  try {
+    if (localStorage.getItem(key) !== null) return;
+    localStorage.setItem(key, JSON.stringify({
+      day: G.day, pieces: pieces.length, firstGrab: G.firstGrab,
+      peakInside: G.peakInside, insideAtTimeout: st.inside.size,
+      heldAtTimeout: !!drag, holdSeconds: G.holdT,
+      crossingPieces: st.crossing.size, leaningPieces: st.leaning.size,
+    }));
+  } catch {}   // 저장할 수 없는 브라우저에서도 엔딩은 진행한다
+}
+function fail(st) {
+  recordFirstTimeout(st);
   G.state = 'fail'; G.stateT = 0;
   stopInput(); showHint(null); ringEl.classList.remove('show'); setZoneProgress(0);   // 붉은 표시·닿은 점은 무너질 때까지 남긴다 ('fail')
   Sound.alarmStart(4, 2.4, 1.05);
@@ -6569,7 +6603,7 @@ function fail() {
 function failCollapse(final) {
   const st = analyzeStack();
   const ids = new Set([...st.inside].map((P) => P.cell.id));
-  const res = splitCells(G.cells, final ? CFG.SPLIT_FINAL : randi(CFG.SPLIT_FAIL[0], CFG.SPLIT_FAIL[1]));
+  const res = splitCells(G.cells, final ? CFG.SPLIT_FINAL : randi(CFG.SPLIT_FAIL[0], CFG.SPLIT_FAIL[1]), final ? 0 : G.day + 1);
   G.cells = res.cells;
   splitInPlace(res.made);
   attachFeatures(G.cells);
@@ -6634,6 +6668,7 @@ function updatePlay(dt) {
       if (G.timeLeft <= 30 && G.timeLeft + dt > 30) setFace('panic');
       const st = analyzeStack();
       G.stack = st; stackSet = st.inside;
+      if (G.firstGrab && !drag) G.peakInside = Math.max(G.peakInside, st.inside.size);
       if (G.hintOn) { G.hintT += dt; if (st.inside.size >= 4 || G.hintT > 60) showHint(null); }
       // 다 쌓았으면 손 뗀 채 버티기
       if (st.complete && G.firstGrab) {   // 그날 한 번이라도 손을 댄 뒤부터 (아침에 무너진 채로 원 안에 있으면 안 친다)
@@ -6662,7 +6697,7 @@ function updatePlay(dt) {
         if (G.pulseT >= CFG.PULSE_EVERY) { G.pulseT = 0; for (const P of left) P.sq.hv += (Math.random() < 0.5 ? -1 : 1) * rand(2.6, 3.4); }
       } else G.pulseT = CFG.PULSE_EVERY * 0.6;
       setFlags(G.state === 'play' ? flags : NO_FLAGS, dt);
-      if (G.state === 'play' && G.timeLeft <= 0) fail();
+      if (G.state === 'play' && G.timeLeft <= 0) fail(st);
       break;
     }
     case 'success': {
@@ -6969,7 +7004,7 @@ function newBody() {
 //   (화면이 뜨기 전에 조용히 무너뜨려 둔다 — 원 안으로는 안 들어간다)
 function scatterStart(extra = 0) {
   newBody();
-  if (extra) { const r = splitCells(G.cells, extra); G.cells = r.cells; attachFeatures(G.cells); for (const [p] of r.made) disposeCell(p); }   // 점검용: 더 갈라진 날
+  if (extra) { const r = splitCells(G.cells, extra, G.day); G.cells = r.cells; attachFeatures(G.cells); for (const [p] of r.made) disposeCell(p); }   // 점검용: 더 갈라진 날
   const x = homeSpot();
   for (const c of G.cells) pieces.push(new Piece(c, x, 0.004 + c.lo * 0.004, 0));
   settleQuiet(0.3);
