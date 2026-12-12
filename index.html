@@ -286,9 +286,9 @@ const TowerLocale = (() => {
   const languages = ['ko', 'en', 'ja', 'zh-Hans', 'zh-Hant'];
   const names = ['한국어', 'English', '日本語', '简体中文', '繁體中文'];
   const messages = {
-    title: ['아슬아슬 인간 탑 쌓기', 'Pull Together', 'ぐらぐら人間タワー', '摇摇晃晃叠人塔', '搖搖晃晃疊人塔'],
-    logoTop: ['아슬아슬', 'Pull', 'ぐらぐら', '摇摇晃晃', '搖搖晃晃'],
-    logoBottom: ['인간탑쌓기', 'Together', '人間タワー', '叠人塔', '疊人塔'],
+    title: ['아슬아슬 인간 탑 쌓기', 'Wobbly Human Tower', 'ぐらぐら人間タワー', '摇摇晃晃叠人塔', '搖搖晃晃疊人塔'],
+    logoTop: ['아슬아슬', 'Wobbly', 'ぐらぐら', '摇摇晃晃', '搖搖晃晃'],
+    logoBottom: ['인간탑쌓기', 'Human Tower', '人間タワー', '叠人塔', '疊人塔'],
     arcade: ['혐규오락실', 'Hyeomgyu Arcade', 'ヒョムギュのゲーセン', 'Hyeomgyu 游戏厅', 'Hyeomgyu 電玩遊樂場'],
     toArcade: ['혐규오락실로 이동', 'Go to Hyeomgyu Arcade', 'ヒョムギュのゲーセンに戻る', '前往 Hyeomgyu 游戏厅', '前往 Hyeomgyu 電玩遊樂場'],
     preview: ['주황색 후드를 입은 장난감의 몸 조각이 위태롭게 쌓인 모습과 ‘아슬아슬 인간 탑 쌓기’ 제목', 'Pieces of a toy in an orange hoodie balance in a precarious tower alongside the Korean game title.', 'オレンジ色のパーカーを着たおもちゃの体のパーツを危うく積み重ねた塔と、韓国語のタイトル。', '一个穿橙色连帽衫的玩偶被拆成几块，摇摇欲坠地叠成塔，旁边配有韩文标题。', '一個穿橘色連帽衫的玩偶被拆成幾塊，搖搖欲墜地疊成塔，畫面上配有韓文標題。'],
@@ -7196,7 +7196,8 @@ function buildLogo(svg) {
   const rows = localized ? LOGO_ROWS.map((row, i) => {
     const line = TowerLocale.text(i === 0 ? 'logoBottom' : 'logoTop');
     const colors = row.chars;
-    return { ...row, font: 'system-ui, sans-serif', size: i === 1 ? 66 : (TowerLocale.language.startsWith('zh') ? 122 : 100),
+    const bottomSize = { en: 72, ja: 100, 'zh-Hans': 122, 'zh-Hant': 122 }[TowerLocale.language];
+    return { ...row, font: 'system-ui, sans-serif', size: i === 1 ? 66 : bottomSize,
       chars: Array.from(line, (ch, j) => [ch, ...colors[j % colors.length].slice(1)]) };
   }) : LOGO_ROWS;
   for (const R of rows) {
