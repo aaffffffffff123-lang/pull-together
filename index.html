@@ -6794,6 +6794,8 @@ function stackTop(set) {
   return top;
 }
 function updatePlay(dt) {
+  // 마지막 프레임은 마감까지 남은 시간만 물리와 버티기에 반영한다.
+  if (G.state === 'play') dt = Math.min(dt, G.timeLeft);
   G.stateT += dt;
   switch (G.state) {
     case 'title':
@@ -6831,7 +6833,7 @@ function updatePlay(dt) {
         setZoneProgress(p);
         // 버티는 동안 후들후들
         stackSq.hv += rand(-1, 1) * 30 * dt;
-        if (G.holdT >= CFG.HOLD_SECONDS) success();
+        if (G.holdT >= CFG.HOLD_SECONDS - 1e-9) success();
       } else {
         if (G.holdT > 0) { ringEl.classList.remove('show'); setZoneProgress(0); }
         G.holdT = 0;
